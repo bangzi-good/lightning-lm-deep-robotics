@@ -947,7 +947,7 @@ bool LidarLoc::AssignLOPose(double timestamp) {
 
     bool pose_interp_success = math::PoseInterp<NavState>(
         timestamp, lo_pose_queue_, [](const NavState& dr) { return dr.timestamp_; },
-        [](const NavState& dr) { return dr.GetPose(); }, interp_pose, best_match, 5.0);
+        [](const NavState& dr) { return dr.GetLidarPose(); }, interp_pose, best_match, 5.0);
 
     if (pose_interp_success) {
         current_lo_pose_ = interp_pose;
@@ -973,7 +973,7 @@ bool LidarLoc::AssignDRPose(double timestamp) {
     NavState best_match;
     bool pose_interp_success = math::PoseInterp<NavState>(
         timestamp, dr_pose_queue_, [](const NavState& dr) { return dr.timestamp_; },
-        [](const NavState& dr) { return dr.GetPose(); }, interp_pose, best_match, 5.0);
+        [](const NavState& dr) { return dr.GetLidarPose(); }, interp_pose, best_match, 5.0);
 
     if (pose_interp_success) {
         parking_ = best_match.is_parking_;

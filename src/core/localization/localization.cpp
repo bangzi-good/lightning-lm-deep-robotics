@@ -216,7 +216,10 @@ void Localization::LidarLocProcCloud(CloudPtr scan_undist) {
                         << ' ' << q.x() << ' ' << q.y() << ' ' << q.z() << ' ' << q.w() << '\n';
         }
     }
-    pgo_->ProcessLidarLoc(res);
+    // NDT and its trajectory report map_T_lidar. PGO propagates IMU-frame odometry.
+    auto body_result = res;
+    body_result.pose_ = res.pose_ * lio_->GetState().ImuFromLidar().inverse();
+    pgo_->ProcessLidarLoc(body_result);
 
     if (ui_) {
         // Twi with Til, here pose means Twl, thus Til=I
@@ -246,7 +249,7 @@ bool Localization::TryGlobalInitialization(const CloudPtr& scan) {
     auto& state = *global_;
     const auto lo = lio_->GetState();
     // Both the query pose and propagation use LiDAR coordinates at scan end.
-    const SE3 local_lidar = lo.GetPose() * SE3(lo.offset_R_lidar_, lo.offset_t_lidar_);
+    const SE3 local_lidar = lo.GetLidarPose();
     if (!state.pending.valid() &&
         (state.last_query_stamp < 0 || lo.timestamp_ - state.last_query_stamp >= .5)) {
         state.last_query_stamp = lo.timestamp_;

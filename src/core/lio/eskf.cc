@@ -4,6 +4,9 @@
 
 #include "core/lio/eskf.hpp"
 
+#include <Eigen/Eigenvalues>
+#include <algorithm>
+
 namespace lightning {
 
 void ESKF::Predict(const double& dt, const ESKF::ProcessNoiseType& Q, const Vec3d& gyro, const Vec3d& acce) {
@@ -98,6 +101,9 @@ void ESKF::Predict(const double& dt, const ESKF::ProcessNoiseType& Q, const Vec3
 
     F_x1_ += f_x_final * dt;
     P_ = (F_x1_)*P_ * (F_x1_).transpose() + (dt * f_w_final) * Q * (dt * f_w_final).transpose();
+    if (constant_velocity_ && dt > 0.0) {
+        cv_dt_accum_ += dt;
+    }
 }
 
 /**
@@ -161,6 +167,36 @@ void ESKF::Update(ESKF::ObsType obs, const double& R) {
             init_res = custom_obs_model_.lidar_residual_mean_;
             if (init_res < 1e-9) {
                 init_res = 1e-9;  // 可能有零
+            }
+            if (constant_velocity_ && obs == ObsType::LIDAR && custom_obs_model_.h_x_.rows() >= state_dim_) {
+                // In constant-velocity mode (v_dot = 0), small IMU steps accumulate
+                // dt^2 * Q velocity variance, which is too stiff during turns or braking.
+                // Relax the single-update (p, v) prior only when this scan's translational
+                // Hessian is well-conditioned in all three axes, so degenerate flat-wall
+                // scans never receive inflated velocity covariance.
+                const Mat3d H_pp =
+                    custom_obs_model_.h_x_.leftCols<3>().transpose() * custom_obs_model_.h_x_.leftCols<3>();
+                Eigen::SelfAdjointEigenSolver<Mat3d> es(H_pp, Eigen::EigenvaluesOnly);
+                const Vec3d ev = es.eigenvalues();
+                const double lmax = std::max(ev[2], 1e-9);
+                constexpr double kRelLo = 0.14;
+                constexpr double kRelHi = 0.24;
+                constexpr double kAbsLo = 45.0;
+                constexpr double kAbsHi = 80.0;
+                constexpr double kManeuverPsd = 0.05;  // m^2/s^3 continuous white-acceleration PSD
+                const double wr = std::clamp((ev[0] / lmax - kRelLo) / (kRelHi - kRelLo), 0.0, 1.0);
+                const double wa = std::clamp((ev[0] - kAbsLo) / (kAbsHi - kAbsLo), 0.0, 1.0);
+                const double s_3d = wr * wa;
+                if (s_3d > 0.0) {
+                    const double dt_u = std::clamp(cv_dt_accum_, 0.05, 0.25);
+                    const double q_vv = s_3d * kManeuverPsd * dt_u;
+                    const double q_pv = 0.5 * q_vv * dt_u;
+                    const double q_pp = (1.0 / 3.0) * q_vv * dt_u * dt_u;
+                    P_propagated.block<3, 3>(0, 0).diagonal().array() += q_pp;
+                    P_propagated.block<3, 3>(0, 12).diagonal().array() += q_pv;
+                    P_propagated.block<3, 3>(12, 0).diagonal().array() += q_pv;
+                    P_propagated.block<3, 3>(12, 12).diagonal().array() += q_vv;
+                }
             }
         }
 
@@ -346,6 +382,9 @@ void ESKF::Update(ESKF::ObsType obs, const double& R) {
             }
 
             P_ = L_ - K_H.block<23, 12>(0, 0) * P_.template block<12, 23>(0, 0);
+            if (obs == ObsType::LIDAR) {
+                cv_dt_accum_ = 0.0;
+            }
 
             break;
         }

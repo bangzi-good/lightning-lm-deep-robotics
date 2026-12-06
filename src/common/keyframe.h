@@ -46,6 +46,12 @@ class Keyframe {
         return pose_opt_;
     }
 
+    // The deskewed cloud is expressed in the scan-end LiDAR frame. Graph vertices are IMU poses.
+    SE3 GetLidarPose(bool optimized) {
+        UL lock(data_mutex_);
+        return (optimized ? pose_opt_ : pose_lio_) * state_.ImuFromLidar();
+    }
+
     void SetOptPose(const SE3& pose) {
         UL lock(data_mutex_);
         pose_opt_ = pose;

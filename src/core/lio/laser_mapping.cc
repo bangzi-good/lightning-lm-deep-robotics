@@ -93,6 +93,9 @@ bool LaserMapping::LoadParamsFromYAML(const std::string &yaml_file) {
 
         skip_lidar_num_ = yaml["fasterlio"]["skip_lidar_num"].as<int>();
         enable_skip_lidar_ = skip_lidar_num_ > 0;
+        local_map_path_len_ = yaml["fasterlio"]["local_map_path_len"].as<double>(120.0);
+        obs_huber_delta_ = yaml["fasterlio"]["obs_huber_delta"].as<float>(0.25f);
+        lidar_obs_cov_ = yaml["fasterlio"]["lidar_obs_cov"].as<double>(1e-3);
 
     } catch (...) {
         LOG(ERROR) << "bad conversion";
@@ -218,9 +221,12 @@ bool LaserMapping::RunSynchronized(const MeasureGroup& input) {
         for (int i = 0; i < scan_undistort_->size(); i++) {
             PointBodyToWorld(scan_undistort_->points[i], scan_down_world_->points[i]);
         }
-        ivox_->AddPoints(scan_down_world_->points);
+        ivox_->AddPoints(scan_down_world_->points, cumulative_path_len_);
+        prev_path_pos_ = state_point_.pos_;
+        has_prev_path_pos_ = true;
 
         first_lidar_time_ = measures_.lidar_end_time_;
+        last_lidar_update_time_ = measures_.lidar_end_time_;
         state_point_.timestamp_ = lidar_end_time_;
         flg_first_scan_ = false;
         UpdateIMUPrediction();
@@ -235,7 +241,7 @@ bool LaserMapping::RunSynchronized(const MeasureGroup& input) {
             /// 更新UI中的内容
             if (ui_) {
                 ui_->UpdateNavState(kf_.GetX());
-                ui_->UpdateScan(scan_undistort_, kf_.GetX().GetPose());
+                ui_->UpdateScan(scan_undistort_, kf_.GetX().GetLidarPose());
             }
 
             return false;
@@ -281,7 +287,16 @@ bool LaserMapping::RunSynchronized(const MeasureGroup& input) {
 
             auto old_state = kf_.GetX();
 
-            kf_.Update(ESKF::ObsType::LIDAR, 1e-3);
+            // Continuous-time rate-invariant observation covariance: R_eff = R_10hz * (0.1 / dt_scan)
+            // keeps identical LiDAR-vs-IMU information rate across 5 Hz (skip_lidar_num=2), 10 Hz, and 20 Hz.
+            const double dt_scan =
+                (last_lidar_update_time_ > 0.0)
+                    ? std::clamp(measures_.lidar_end_time_ - last_lidar_update_time_, 0.05, 0.25)
+                    : 0.1;
+            const double effective_obs_cov = lidar_obs_cov_ * (0.1 / dt_scan);
+            last_lidar_update_time_ = measures_.lidar_end_time_;
+
+            kf_.Update(ESKF::ObsType::LIDAR, effective_obs_cov);
             state_point_ = kf_.GetX();
 
             if (keep_first_imu_estimation_ && all_keyframes_.size() < 5 &&
@@ -300,6 +315,14 @@ bool LaserMapping::RunSynchronized(const MeasureGroup& input) {
             state_point_.timestamp_ = measures_.lidar_end_time_;
             euler_cur_ = state_point_.rot_;
             pos_lidar_ = state_point_.pos_ + state_point_.rot_ * state_point_.offset_t_lidar_;
+            if (has_prev_path_pos_) {
+                const double step = (state_point_.pos_ - prev_path_pos_).norm();
+                if (std::isfinite(step) && step < 10.0) {
+                    cumulative_path_len_ += step;
+                }
+            }
+            prev_path_pos_ = state_point_.pos_;
+            has_prev_path_pos_ = true;
         },
         "IEKF Solve and Update");
 
@@ -327,7 +350,7 @@ bool LaserMapping::RunSynchronized(const MeasureGroup& input) {
     UpdateIMUPrediction();
 
     if (ui_) {
-        ui_->UpdateScan(scan_undistort_, state_point_.GetPose());
+        ui_->UpdateScan(scan_undistort_, state_point_.GetLidarPose());
     }
 
     return true;
@@ -382,21 +405,26 @@ void LaserMapping::ProcessPointCloud2(const sensor_msgs::msg::PointCloud2::Share
     Timer::Evaluate(
         [&, this]() {
             scan_count_++;
-            double timestamp = ToSec(msg->header.stamp);
-            if (timestamp < last_timestamp_lidar_) {
-                LOG(ERROR) << "lidar loop back, dt: " << timestamp - last_timestamp_lidar_;
+            CloudPtr cloud(new PointCloudType());
+            preprocess_->Process(msg, cloud);
+            if (cloud->empty()) {
                 return;
             }
 
-            LOG(INFO) << "get cloud at " << std::setprecision(14) << timestamp
+            const double begin_time = preprocess_->LastScanBeginTime();
+            const double end_time = preprocess_->LastScanEndTime();
+            if (end_time <= last_timestamp_lidar_) {
+                LOG(ERROR) << "lidar loop back, dt: " << end_time - last_timestamp_lidar_;
+                return;
+            }
+
+            LOG(INFO) << "get cloud at " << std::setprecision(14) << begin_time << ".." << end_time
                       << ", latest imu: " << last_timestamp_imu_;
 
-            CloudPtr cloud(new PointCloudType());
-            preprocess_->Process(msg, cloud);
-
             lidar_buffer_.push_back(cloud);
-            time_buffer_.push_back(timestamp);
-            last_timestamp_lidar_ = timestamp;
+            time_buffer_.push_back(begin_time);
+            end_time_buffer_.push_back(end_time);
+            last_timestamp_lidar_ = end_time;
         },
         "Preprocess (Standard)");
 }
@@ -406,21 +434,23 @@ void LaserMapping::ProcessPointCloud2(const livox_ros_driver2::msg::CustomMsg::S
     Timer::Evaluate(
         [&, this]() {
             scan_count_++;
-            double timestamp = ToSec(msg->header.stamp);
-            if (timestamp < last_timestamp_lidar_) {
-                LOG(WARNING) << "Discard out-of-order LiDAR scan, dt: " << timestamp - last_timestamp_lidar_;
+            CloudPtr cloud(new PointCloudType());
+            preprocess_->Process(msg, cloud);
+            if (cloud->empty()) {
                 return;
             }
 
-            // LOG(INFO) << "get cloud at " << std::setprecision(14) << timestamp
-            //           << ", latest imu: " << last_timestamp_imu_;
-
-            CloudPtr cloud(new PointCloudType());
-            preprocess_->Process(msg, cloud);
+            const double begin_time = preprocess_->LastScanBeginTime();
+            const double end_time = preprocess_->LastScanEndTime();
+            if (end_time <= last_timestamp_lidar_) {
+                LOG(WARNING) << "Discard out-of-order LiDAR scan, dt: " << end_time - last_timestamp_lidar_;
+                return;
+            }
 
             lidar_buffer_.push_back(cloud);
-            time_buffer_.push_back(timestamp);
-            last_timestamp_lidar_ = timestamp;
+            time_buffer_.push_back(begin_time);
+            end_time_buffer_.push_back(end_time);
+            last_timestamp_lidar_ = end_time;
         },
         "Preprocess (Standard)");
 }
@@ -431,17 +461,23 @@ void LaserMapping::ProcessPointCloud2(CloudPtr cloud) {
         [&, this]() {
             scan_count_++;
 
-            double timestamp = math::ToSec(cloud->header.stamp);
-            if (timestamp < last_timestamp_lidar_) {
-                // Match the raw PointCloud2 path: retaining an older scan can
-                // integrate backwards and separate clouds from their time queue.
-                LOG(WARNING) << "Discard out-of-order LiDAR scan, dt: " << timestamp - last_timestamp_lidar_;
+            double begin_time = math::ToSec(cloud->header.stamp);
+            double max_offset_ms = 0.0;
+            for (const auto &pt : cloud->points) {
+                if (pt.timestamp > max_offset_ms) {
+                    max_offset_ms = pt.timestamp;
+                }
+            }
+            double end_time = begin_time + max_offset_ms / 1e3;
+            if (end_time <= last_timestamp_lidar_) {
+                LOG(WARNING) << "Discard out-of-order LiDAR scan, dt: " << end_time - last_timestamp_lidar_;
                 return;
             }
 
             lidar_buffer_.push_back(cloud);
-            time_buffer_.push_back(timestamp);
-            last_timestamp_lidar_ = timestamp;
+            time_buffer_.push_back(begin_time);
+            end_time_buffer_.push_back(end_time);
+            last_timestamp_lidar_ = end_time;
         },
         "Preprocess (Standard)");
 }
@@ -451,6 +487,7 @@ bool LaserMapping::SyncPackages() {
     while (lidar_buffer_.size() > 32) {
         lidar_buffer_.pop_front();
         time_buffer_.pop_front();
+        end_time_buffer_.pop_front();
         lidar_pushed_ = false;
         LOG(ERROR) << "LiDAR synchronization queue overflow: check IMU input and timestamps";
     }
@@ -462,17 +499,15 @@ bool LaserMapping::SyncPackages() {
     if (!lidar_pushed_) {
         measures_.scan_ = lidar_buffer_.front();
         measures_.lidar_begin_time_ = time_buffer_.front();
+        const double explicit_end = end_time_buffer_.front();
+        const double span = explicit_end - measures_.lidar_begin_time_;
 
-        if (measures_.scan_->points.size() <= 1) {
-            LOG(WARNING) << "Too few input point cloud!";
-            lidar_end_time_ = measures_.lidar_begin_time_ + lidar_mean_scantime_;
-        } else if (measures_.scan_->points.back().timestamp / double(1000) < 0.5 * lidar_mean_scantime_) {
+        if (measures_.scan_->points.size() <= 1 || span <= 1e-6) {
             lidar_end_time_ = measures_.lidar_begin_time_ + lidar_mean_scantime_;
         } else {
             scan_num_++;
-            lidar_end_time_ = measures_.lidar_begin_time_ + measures_.scan_->points.back().timestamp / double(1000);
-            lidar_mean_scantime_ +=
-                (measures_.scan_->points.back().timestamp / double(1000) - lidar_mean_scantime_) / scan_num_;
+            lidar_end_time_ = explicit_end;
+            lidar_mean_scantime_ += (span - lidar_mean_scantime_) / scan_num_;
         }
 
         lo::lidar_time_interval = lidar_mean_scantime_;
@@ -501,10 +536,8 @@ bool LaserMapping::SyncPackages() {
 
     lidar_buffer_.pop_front();
     time_buffer_.pop_front();
+    end_time_buffer_.pop_front();
     lidar_pushed_ = false;
-
-    // LOG(INFO) << "sync: " << std::setprecision(14) << measures_.lidar_begin_time_ << ", " <<
-    // measures_.lidar_end_time_;
 
     return true;
 }
@@ -564,8 +597,10 @@ void LaserMapping::MapIncremental() {
 
     Timer::Evaluate(
         [&, this]() {
-            ivox_->AddPoints(points_to_add);
-            ivox_->AddPoints(point_no_need_downsample);
+            ivox_->AddPoints(points_to_add, cumulative_path_len_);
+            ivox_->AddPoints(point_no_need_downsample, cumulative_path_len_);
+            ivox_->TouchPoints(scan_down_world_->points, cumulative_path_len_);
+            ivox_->PruneStale(cumulative_path_len_, local_map_path_len_);
         },
         "    IVox Add Points");
 }
@@ -683,26 +718,15 @@ void LaserMapping::ObsModel(NavState &s, ESKF::CustomObservationModel &obs) {
                         0.0, 0.0, 0.0, 0.0;
                 }
 
-                /// 增加了cauchy's robust kernel
-                float res = -corr_pts_[i][3];
-                float rho, drho;
+                /// IRLS Huber robust weighting matched to LiDAR point-to-plane noise scale
+                const float res = -corr_pts_[i][3];
+                const float abs_res = std::fabs(res);
+                const float sqrt_w =
+                    (obs_huber_delta_ > 0.0f && abs_res > obs_huber_delta_) ? std::sqrt(obs_huber_delta_ / abs_res)
+                                                                            : 1.0f;
 
-                const float delta = 2.0;
-                const float dsqr = delta * delta;
-                const float dsqr_inv = 1.0 / dsqr;
-
-                if (res >= 0) {
-                    rho = dsqr * std::log(1 + res * dsqr_inv);
-                    drho = 1.0 / (1 + res * dsqr_inv);
-                } else {
-                    rho = -dsqr * std::log(1 - res * dsqr_inv);
-                    drho = 1.0 / (1 - res * dsqr_inv);
-                }
-
-                obs.residual_(i) = rho;
-                obs.h_x_.block<1, 12>(i, 0) = obs.h_x_.block<1, 12>(i, 0).eval() * drho;
-
-                // obs.residual_(i) = res;
+                obs.residual_(i) = res * sqrt_w;
+                obs.h_x_.block<1, 12>(i, 0) = obs.h_x_.block<1, 12>(i, 0).eval() * sqrt_w;
             });
         },
         "    ObsModel (IEKF Build Jacobian)");
@@ -744,11 +768,7 @@ CloudPtr LaserMapping::GetGlobalMap(bool use_lio_pose, bool use_voxel, float res
 
         CloudPtr cloud_trans(new PointCloudType);
 
-        if (use_lio_pose) {
-            pcl::transformPointCloud(*cloud_filter, *cloud_trans, kf->GetLIOPose().matrix());
-        } else {
-            pcl::transformPointCloud(*cloud_filter, *cloud_trans, kf->GetOptPose().matrix());
-        }
+        pcl::transformPointCloud(*cloud_filter, *cloud_trans, kf->GetLidarPose(!use_lio_pose).matrix());
 
         *global_map += *cloud_trans;
 

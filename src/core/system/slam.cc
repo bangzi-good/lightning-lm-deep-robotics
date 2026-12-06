@@ -178,7 +178,10 @@ void SlamSystem::SaveMap(const SaveMapService::Request::SharedPtr request,
 
 bool SlamSystem::SaveMap(const std::string& path) {
     sensor_queue_.WaitUntilIdle();
-    if (lc_) lc_->WaitUntilIdle();
+    if (lc_) {
+        lc_->WaitUntilIdle();
+        lc_->Finalize();
+    }
     if (lio_->GetAllKeyframes().empty()) {
         LOG(ERROR) << "No keyframes to save; provide LiDAR and IMU data first";
         return false;
@@ -208,7 +211,7 @@ bool SlamSystem::SaveMap(const std::string& path) {
     tm_options.map_path_ = save_path;
 
     TiledMap tm(tm_options);
-    SE3 start_pose = lio_->GetAllKeyframes().front()->GetOptPose();
+    SE3 start_pose = lio_->GetAllKeyframes().front()->GetLidarPose(options_.with_loop_closing_);
     tm.ConvertFromFullPCD(global_map, start_pose, save_path);
 
     if (pcl::io::savePCDFileBinaryCompressed(save_path + "/global.pcd", *global_map) < 0) return false;
@@ -328,7 +331,7 @@ void SlamSystem::HandleLidarResult(bool updated) {
         const auto state = lio_->GetState();
         SE3 pose = state.GetPose();
         if (kf) pose = kf->GetOptPose() * kf->GetLIOPose().inverse() * pose;
-        rviz_->Publish(state.timestamp_, pose * SE3(state.offset_R_lidar_, state.offset_t_lidar_),
+        rviz_->Publish(state.timestamp_, pose * state.ImuFromLidar(),
                        lio_->GetScanUndist());
     }
     if (kf != cur_kf_) {

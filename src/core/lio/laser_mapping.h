@@ -140,6 +140,13 @@ class LaserMapping {
 
     /// local map related
     double filter_size_map_min_ = 0;
+    double local_map_path_len_ = 120.0;
+    double cumulative_path_len_ = 0.0;
+    bool has_prev_path_pos_ = false;
+    Vec3d prev_path_pos_ = Vec3d::Zero();
+    float obs_huber_delta_ = 0.25f;
+    double lidar_obs_cov_ = 1e-3;
+    double last_lidar_update_time_ = -1.0;
 
     /// params
     std::vector<double> extrinT_{3, 0.0};  // lidar-imu translation
@@ -165,6 +172,7 @@ class LaserMapping {
 
     std::mutex mtx_buffer_;
     std::deque<double> time_buffer_;
+    std::deque<double> end_time_buffer_;
 
     std::deque<PointCloudType::Ptr> lidar_buffer_;
     std::deque<lightning::IMUPtr> imu_buffer_;

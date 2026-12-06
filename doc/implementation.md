@@ -56,8 +56,24 @@ Mid360's selected motion model keeps `p_dot = v` and gyro rotation but sets
 `v_dot = 0`. Its translational Jacobian removes acceleration, orientation,
 acceleration-bias, and gravity coupling consistently with that mean; the
 acceleration-bias random-walk block is disabled while velocity uncertainty is
-retained. LiDAR can still update velocity and translation in all three axes.
-This model does not lock height or remove the need for IMU timestamps/gyro data.
+retained. During LiDAR updates in `constant_velocity` mode, when the current
+scan's `3×3` translational Hessian has full-rank 3D observability, the filter
+relaxes that update's propagated `(p, v)` prior with a continuous-time
+white-acceleration maneuver block (`0.05 m²/s³`) over the elapsed scan interval
+so sharp turns and braking are tracked without leaking excess velocity variance
+into degenerate flat-wall scans. LiDAR can still update velocity and translation
+in all three axes. This model does not lock height or remove the need for IMU
+timestamps/gyro data.
+
+Keyframe clouds are deskewed into the scan-end LiDAR frame while pose-graph
+vertices store IMU poses. Map export, tiled-map conversion, place-recognition
+indexing, loop-closure submaps, `g2p5`, and 3D viewers consistently use
+`T_world_lidar = T_world_imu * T_imu_lidar`, and NDT map-localization results
+are converted back to IMU frame before PGO fusion. Livox `CustomMsg`
+preprocessing decimates each emitter line independently with staggered phase
+while retaining finite, non-blind returns and computing scan end time from valid
+raw firings. Repeated `SaveMap` calls reuse an already-converged pose graph
+when no new keyframes have arrived.
 
 | Effective setting | M20 Pro | Mid360 |
 |---|---|---|
@@ -67,13 +83,13 @@ This model does not lock height or remove the need for IMU timestamps/gyro data.
 | IMU filtering | true | false |
 | Point sampling | every 6th | every 4th |
 | Blind distance | 0.5 m | 0.1 m |
-| Scan / map voxel | 0.5 m / 0.5 m | 0.5 m / 0.5 m |
+| Scan / map voxel | 0.5 m / 0.5 m | 0.2 m / 0.2 m |
 | LIO maximum iterations | 4 | 4 |
 | Keyframe distance / angle | 2 m / 15° | 1 m / 10° |
 | Extrinsic translation | `[0,0,0]` | `[0,0,0.28]` |
 | Extrinsic rotation | identity | identity |
-| Loop keyframe gap / minimum ID interval | 20 / 20 | 20 / 20 |
-| Closest ID threshold / loop range | 20 / 60 m | 50 / 20 m |
+| Loop keyframe gap / minimum ID interval | 20 / 20 | 4 / 15 |
+| Closest ID threshold / loop range | 20 / 60 m | 25 / 20 m |
 | Loop NDT score threshold | 0.6 | 0.6 |
 | Optimize on every keyframe | true | false |
 

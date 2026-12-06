@@ -5,6 +5,8 @@
 #ifndef LIGHTNING_LOOP_CANDIDATE_H
 #define LIGHTNING_LOOP_CANDIDATE_H
 
+#include <string>
+
 #include "common/eigen_types.h"
 
 namespace lightning {
@@ -21,6 +23,14 @@ struct LoopCandidate {
     SE3 Tij_;
 
     double ndt_score_ = 0.0;
+    double overlap_ = 0.0;
+    double inlier_rms_ = 0.0;
+    double normal_min_eig_ = 0.0;
+    double gravity_err_deg_ = 0.0;
+    double max_xy_range_ = 30.0;
+    double max_z_range_ = 6.0;
+    std::string reject_reason_;
+    bool valid_ = false;
 };
 
 }  // namespace lightning

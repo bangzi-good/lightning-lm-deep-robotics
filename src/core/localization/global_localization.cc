@@ -103,7 +103,7 @@ bool GlobalLocalization::SaveIndex(const std::string& directory,
     const uint32_t count = keyframes.size(); Write(out, count);
     const auto fingerprint = CloudFingerprint(directory + "/global.pcd"); Write(out, fingerprint);
     for (const auto& kf : keyframes) {
-        const auto pose = optimized ? kf->GetOptPose() : kf->GetLIOPose();
+        const auto pose = kf->GetLidarPose(optimized);
         const auto t = pose.translation(); const auto q = pose.unit_quaternion();
         const std::array<double, 7> values{t.x(), t.y(), t.z(), q.x(), q.y(), q.z(), q.w()};
         for (double v : values) Write(out, v);

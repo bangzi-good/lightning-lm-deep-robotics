@@ -171,6 +171,8 @@ struct NavState {
     }
 
     inline SE3 GetPose() const { return SE3(rot_, pos_); }
+    SE3 ImuFromLidar() const { return SE3(offset_R_lidar_, offset_t_lidar_); }
+    SE3 GetLidarPose() const { return GetPose() * ImuFromLidar(); }
     inline SO3 GetRot() const { return rot_; }
     inline void SetPose(const SE3& pose) {
         rot_ = pose.so3();

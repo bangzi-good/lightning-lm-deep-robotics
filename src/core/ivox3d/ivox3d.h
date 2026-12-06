@@ -69,8 +69,15 @@ class IVox {
     /**
      * add points
      * @param points_to_add
+     * @param path_len current cumulative trajectory length for local sliding-window eviction
      */
-    void AddPoints(const PointVector& points_to_add);
+    void AddPoints(const PointVector& points_to_add, double path_len = 0.0);
+
+    /// refresh last-observed trajectory length for currently visible grids
+    void TouchPoints(const PointVector& points, double path_len);
+
+    /// prune stale grids that have not been observed within max_path_len meters of travel
+    size_t PruneStale(double current_path_len, double max_path_len);
 
     /// get nn
     bool GetClosestPoint(const PointType& pt, PointType& closest_pt);
@@ -91,6 +98,12 @@ class IVox {
     std::vector<float> StatGridPoints() const;
 
    private:
+    struct GridEntry {
+        KeyType first;
+        NodeType second;
+        double last_path_len = 0.0;
+    };
+
     /// generate the nearby grids according to the given options
     void GenerateNearbyGrids();
 
@@ -98,10 +111,10 @@ class IVox {
     KeyType Pos2Grid(const PtType& pt) const;
 
     Options options_;
-    std::unordered_map<KeyType, typename std::list<std::pair<KeyType, NodeType>>::iterator, math::hash_vec<dim>>
-        grids_map_;                                        // voxel hash map
-    std::list<std::pair<KeyType, NodeType>> grids_cache_;  // voxel cache
-    std::vector<KeyType> nearby_grids_;                    // nearbys
+    std::unordered_map<KeyType, typename std::list<GridEntry>::iterator, math::hash_vec<dim>>
+        grids_map_;                      // voxel hash map
+    std::list<GridEntry> grids_cache_;   // voxel cache (LRU ordered: front = newest, back = oldest)
+    std::vector<KeyType> nearby_grids_;  // nearbys
 };
 
 template <int dim, IVoxNodeType node_type, typename PointType>
@@ -255,8 +268,8 @@ bool IVox<dim, node_type, PointType>::GetClosestPoint(const PointVector& cloud, 
 }
 
 template <int dim, IVoxNodeType node_type, typename PointType>
-void IVox<dim, node_type, PointType>::AddPoints(const PointVector& points_to_add) {
-    std::for_each(points_to_add.begin(), points_to_add.end(), [this](const auto& pt) {
+void IVox<dim, node_type, PointType>::AddPoints(const PointVector& points_to_add, double path_len) {
+    std::for_each(points_to_add.begin(), points_to_add.end(), [this, path_len](const auto& pt) {
         auto key = Pos2Grid(math::ToEigen<float, dim>(pt));
 
         auto iter = grids_map_.find(key);
@@ -264,7 +277,7 @@ void IVox<dim, node_type, PointType>::AddPoints(const PointVector& points_to_add
             PointType center;
             center.getVector3fMap() = key.template cast<float>() * options_.resolution_;
 
-            grids_cache_.push_front({key, NodeType(center, options_.resolution_)});
+            grids_cache_.push_front(GridEntry{key, NodeType(center, options_.resolution_), path_len});
             grids_map_.insert({key, grids_cache_.begin()});
 
             grids_cache_.front().second.InsertPoint(pt);
@@ -275,10 +288,42 @@ void IVox<dim, node_type, PointType>::AddPoints(const PointVector& points_to_add
             }
         } else {
             iter->second->second.InsertPoint(pt);
+            iter->second->last_path_len = path_len;
             grids_cache_.splice(grids_cache_.begin(), grids_cache_, iter->second);
             grids_map_[key] = grids_cache_.begin();
         }
     });
+}
+
+template <int dim, IVoxNodeType node_type, typename PointType>
+void IVox<dim, node_type, PointType>::TouchPoints(const PointVector& points, double path_len) {
+    for (const auto& pt : points) {
+        auto key = Pos2Grid(math::ToEigen<float, dim>(pt));
+        auto iter = grids_map_.find(key);
+        if (iter != grids_map_.end()) {
+            iter->second->last_path_len = path_len;
+            grids_cache_.splice(grids_cache_.begin(), grids_cache_, iter->second);
+            grids_map_[key] = grids_cache_.begin();
+        }
+    }
+}
+
+template <int dim, IVoxNodeType node_type, typename PointType>
+size_t IVox<dim, node_type, PointType>::PruneStale(double current_path_len, double max_path_len) {
+    if (max_path_len <= 0.0) {
+        return 0;
+    }
+    size_t removed = 0;
+    while (!grids_cache_.empty()) {
+        const auto& oldest = grids_cache_.back();
+        if (current_path_len - oldest.last_path_len <= max_path_len) {
+            break;
+        }
+        grids_map_.erase(oldest.first);
+        grids_cache_.pop_back();
+        ++removed;
+    }
+    return removed;
 }
 
 template <int dim, IVoxNodeType node_type, typename PointType>

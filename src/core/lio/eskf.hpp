@@ -135,6 +135,7 @@ class ESKF {
     /// anderson acceleration?
     bool use_aa_ = false;
     bool constant_velocity_ = false;
+    double cv_dt_accum_ = 0.0;
     AndersonAcceleration<double, state_dim_, 10> aa_;
 };
 

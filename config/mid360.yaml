@@ -13,20 +13,22 @@ fasterlio:
   skip_lidar_num: 0
   point_filter_num: 4
   max_iteration: 4
-  filter_size_scan: 0.5
-  filter_size_map: 0.5
-  ivox_grid_resolution: 0.5
+  filter_size_scan: 0.2
+  filter_size_map: 0.2
+  ivox_grid_resolution: 0.4
   ivox_nearby_type: 18
   esti_plane_threshold: 0.1
+  obs_huber_delta: 0.25
+  local_map_path_len: 120.0
   use_aa: false
   imu_filter: false
   motion_model: constant_velocity
   kf_dis_th: 1.0
   kf_angle_th: 10.0
   acc_cov: 0.1
-  gyr_cov: 0.1
+  gyr_cov: 0.001
   b_acc_cov: 0.0001
-  b_gyr_cov: 0.0001
+  b_gyr_cov: 0.000001
   extrinsic_est_en: false
   # Tested mounting, not a universal Mid360 calibration: p_imu = R * p_lidar + T.
   extrinsic_T:
@@ -60,9 +62,9 @@ system:
   map_path: ./data/new_map/
   pub_tf: true
 loop_closing:
-  loop_kf_gap: 20
-  min_id_interval: 20
-  closest_id_th: 50
+  loop_kf_gap: 4
+  min_id_interval: 15
+  closest_id_th: 25
   max_range: 20.0
   ndt_score_th: 0.6
   with_height: false

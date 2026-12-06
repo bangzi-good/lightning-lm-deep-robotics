@@ -57,7 +57,7 @@ void PangolinWindowImpl::Reset(const std::vector<Keyframe::Ptr> &keyframes) {
         const auto &keyframe = keyframes.at(i);
         current_scan_ui_ = std::make_shared<ui::UiCloud>();
         CloudPtr tmp_cloud(new PointCloudType(*(keyframe->GetCloud())));
-        current_scan_ui_->SetCloud(math::VoxelGrid(tmp_cloud, 0.5), keyframe->GetOptPose());
+        current_scan_ui_->SetCloud(math::VoxelGrid(tmp_cloud, 0.5), keyframe->GetLidarPose(true));
         current_scan_ui_->SetRenderColor(ui::UiCloud::UseColor::HEIGHT_COLOR);
 
         scans_.emplace_back(current_scan_ui_);
@@ -206,7 +206,7 @@ void PangolinWindowImpl::DrawAll() {
         keyframe_clouds_.push_back(cloud);
     }
     for (size_t i = 0; i < keyframe_clouds_.size(); ++i) {
-        const Mat4f pose = keyframes[i]->GetOptPose().matrix().cast<float>();
+        const Mat4f pose = keyframes[i]->GetLidarPose(true).matrix().cast<float>();
         glPushMatrix();
         glMultMatrixf(pose.data());
         keyframe_clouds_[i]->Render();

@@ -104,6 +104,9 @@ CloudPtr VoxelGrid(CloudPtr cloud, float voxel_size) {
     voxel.setInputCloud(cloud);
 
     voxel.filter(*output);
+    for (auto &pt : *output) {
+        pt.timestamp = 0.0;
+    }
     return output;
 }
 
