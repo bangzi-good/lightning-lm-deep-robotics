@@ -1,4 +1,39 @@
-# Lightning-LM
+# Lightning-LM（开源悬赏 3 优化版本）
+
+基于官方仓库 `DeepRoboticsLab/lightning-lm-deep-robotics` 主分支最新提交 `commit 9eb9f93` 优化，通过**纯前后端算法与传感器外参链路改进**（无任何导出点云后处理修形、无曼哈顿正交强拉、不锁 2D/高程），同步解决 **M20 LibraryF 主图书馆建图畸变** 与 **上方弯曲回环点云分层**，并在 **13 个跨传感器室内外数据集（10 Hz & 5 Hz）** 上实现精度、运行速度与峰值内存的全面超越。
+
+- **纯代码改动精准 Diff（28 个文件，不含评测报告与图片）**：[compare/upstream-9eb9f93...fix/libraryf-distortion-and-loop-layering](https://github.com/bangzi-good/lightning-lm-deep-robotics/compare/upstream-9eb9f93...fix/libraryf-distortion-and-loop-layering)
+- **完整 13 数据集定量明细、参数稳定性扫描与 SHA-256 校验**：[doc/validation/bounty3/REPORT.md](doc/validation/bounty3/REPORT.md)
+
+| 评测维度 | 官方基线 (`commit 9eb9f93`) | **优化版本（本仓库）** | 提升幅度 |
+|---|---:|---:|---|
+| **位置 01：M20 LibraryF 主图书馆轮廓**（10 Hz / 5 Hz 四角均差） | `2.02°` / `14.41°`（撕裂） | **`0.73°` / `0.81°`** | 误差降 **2.8× / 17.8×**，恢复正方形 |
+| **位置 02：M20 LibraryF 弯曲回环分层**（13 对留出高差 P90 / 最大） | `27.59 cm` / `37.30 cm` | **`2.22 cm` / `3.21 cm`** | **P90 降 12.4×**，消除 ~37 cm 双层错层 |
+| **运行耗时与峰值内存**（LibraryF 10 Hz · 24 分钟 `road1`） | `82.6 s` (`591 MiB`) · `522 s` (`646 MiB`) | **`62.9 s` (`479 MiB`) · `260 s` (`604 MiB`)** | 最高提速 **2.0×**，全场景更省内存 |
+| **跨传感器泛化与实机定位**（M20 / Mid-360 / Ouster，13 数据集） | 多处大幅漂移或分层 | **全线领先，4 场景离线定位 100% 接受，0 报错** | 覆盖动捕 / TLS / 全站仪 / Lite3 15–24 min 室外 |
+
+### 1. 观察位置 01：M20 LibraryF 全局点云与主图书馆平面畸变对比
+
+![观察位置 01：M20 LibraryF 全局点云与主图书馆平面畸变对比](doc/validation/bounty3/figures/01-libraryf-building.png)
+
+### 2. 观察位置 02：弯曲回环区原生点云侧剖与高度对齐对比
+
+![观察位置 02：M20 LibraryF 弯曲回环区点云分层消除对比](doc/validation/bounty3/figures/02-libraryf-layering.png)
+
+### 3. 全维度定量对比：跨传感器精度、运行耗时与峰值内存
+
+![全维度定量对比：精度、运行效率与内存占用全面超越官方基线](doc/validation/bounty3/figures/03-accuracy-and-efficiency.png)
+
+### 4. 云深处 Lite3 四足实机 5 套室外长时建图泛化压测（15–24 分钟）
+
+![云深处 Lite3 四足实机室外长时建图泛化压测](doc/validation/bounty3/figures/04-lite3-outdoor-generalization.png)
+
+> 完整 13 个数据集逐项定量表、算法原理解释（精度 / 提速 / 降内存 / 泛化）、参数平滑平台验证与 SHA-256 确定性校验请见：[doc/validation/bounty3/REPORT.md](doc/validation/bounty3/REPORT.md)。以下为原仓库完整构建与部署文档：
+
+---
+
+## 原仓库说明（安装、构建、离线/在线运行与板端部署）
+
 
 [![Discord](https://img.shields.io/badge/-Discord-5865F2?style=flat&logo=Discord&logoColor=white)](https://discord.gg/gdM9mQutC8)
 

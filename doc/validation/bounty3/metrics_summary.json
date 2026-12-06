@@ -1,0 +1,66 @@
+{
+  "upstream_baseline_commit": "9eb9f9381ca5aea8d3d0008a3ca94e6265c9ecbf",
+  "optimized_code_commit": "0a1d4e305ee1920ab587c105e8d7710d1de6aa84",
+  "repository": "https://github.com/bangzi-good/lightning-lm-deep-robotics",
+  "environment": "AMD Ryzen 5 9600X / Ubuntu 22.04 (WSL 2) / ROS 2 Humble / Release build",
+  "determinism_and_idempotency": {
+    "libraryf_10hz_observed_equals_release_pcd": true,
+    "libraryf_5hz_observed_equals_release_pcd": true,
+    "basement_10hz_repeat_identical_pcd": true,
+    "office_double_savemap_identical_pcd": true,
+    "office_double_savemap_identical_places_bin": true
+  },
+  "m20_official": {
+    "libraryf_10hz": {
+      "baseline_9eb9f93": {"pcd_corner_mean_deg": 2.02, "revisit_med_cm": 8.64, "revisit_p90_cm": 27.59, "revisit_max_cm": 37.30, "wall_s": 82.6, "rss_mib": 590.7},
+      "optimized": {"pcd_corner_mean_deg": 0.731, "pcd_corner_max_deg": 1.305, "side_ratio": 1.029, "revisit_med_cm": 1.49, "revisit_p90_cm": 2.22, "revisit_max_cm": 3.21, "loops": "24/24", "wall_s": 62.9, "rss_mib": 479.1, "warnings": 0, "errors": 0}
+    },
+    "libraryf_5hz": {
+      "baseline_9eb9f93": {"pcd_corner_mean_deg": 14.41, "wall_s": 59.2, "rss_mib": 571.5},
+      "optimized": {"pcd_corner_mean_deg": 0.809, "pcd_corner_max_deg": 0.925, "side_ratio": 1.032, "revisit_med_cm": 1.75, "revisit_p90_cm": 2.79, "revisit_max_cm": 3.02, "loops": "24/24", "wall_s": 49.7, "rss_mib": 469.1, "warnings": 0, "errors": 0}
+    },
+    "office_10hz": {"online_save_map_resp": 0, "offline_loc_matches": "225/225", "offline_loc_rate_pct": 100.0, "wall_s": 6.4, "rss_mib": 153.3, "warnings": 0, "errors": 0}
+  },
+  "external_ground_truth": {
+    "newer_college_math_medium": {
+      "10hz": {"baseline_ate_m": 0.5028, "optimized_ate_m": 0.1150, "baseline_wall_s": 297.2, "optimized_wall_s": 218.5, "baseline_rss_mib": 610.7, "optimized_rss_mib": 439.0, "loops": "18/18"},
+      "5hz": {"baseline_ate_m": 0.8700, "optimized_ate_m": 0.1161, "baseline_wall_s": 426.2, "optimized_wall_s": 213.7, "baseline_rss_mib": 536.4, "optimized_rss_mib": 418.3, "loops": "17/17"}
+    },
+    "hilti_lab": {
+      "10hz": {"baseline_ate_m": 1.7138, "optimized_ate_m": 0.5288, "baseline_wall_s": 21.9, "optimized_wall_s": 14.6, "baseline_rss_mib": 130.6, "optimized_rss_mib": 124.9},
+      "5hz": {"baseline_ate_m": 2.738, "optimized_ate_m": 0.5567, "baseline_wall_s": 19.8, "optimized_wall_s": 11.7, "baseline_rss_mib": 127.7, "optimized_rss_mib": 120.5}
+    },
+    "hilti_basement_1_blind": {
+      "10hz": {"baseline_fit_cm": 28.15, "baseline_loo_cm": 36.81, "optimized_fit_cm": 1.34, "optimized_loo_cm": 3.00, "baseline_wall_s": 16.9, "optimized_wall_s": 13.3, "baseline_rss_mib": 131.5, "optimized_rss_mib": 129.1},
+      "5hz": {"baseline_fit_cm": 30.69, "baseline_loo_cm": 54.22, "optimized_fit_cm": 4.10, "optimized_loo_cm": 13.12, "baseline_wall_s": 9.6, "optimized_wall_s": 10.5, "baseline_rss_mib": 122.0, "optimized_rss_mib": 118.4}
+    },
+    "hilti_site_1_prisms": {
+      "10hz": {"baseline_fit_cm": 4.70, "baseline_loo_cm": 6.51, "optimized_fit_cm": 4.50, "optimized_loo_cm": 5.69, "baseline_wall_s": 29.9, "optimized_wall_s": 26.7},
+      "5hz": {"baseline_fit_cm": 4.75, "baseline_loo_cm": 5.71, "optimized_fit_cm": 4.39, "optimized_loo_cm": 5.92, "baseline_wall_s": 17.7, "optimized_wall_s": 20.1}
+    },
+    "hilti_uzh_extrinsic": {
+      "10hz": {"baseline_ate_m": 0.2503, "optimized_ate_m": 0.1988, "baseline_map_p50_cm": 25.56, "optimized_map_p50_cm": 12.65, "baseline_within_20cm_pct": 36.29, "optimized_within_20cm_pct": 68.74, "baseline_wall_s": 16.9, "optimized_wall_s": 16.4, "baseline_rss_mib": 160.6, "optimized_rss_mib": 153.9},
+      "5hz": {"baseline_ate_m": 0.2291, "optimized_ate_m": 0.2114, "baseline_map_p50_cm": 26.75, "optimized_map_p50_cm": 17.46, "baseline_within_20cm_pct": 34.16, "optimized_within_20cm_pct": 56.72, "baseline_rss_mib": 156.4, "optimized_rss_mib": 143.9}
+    },
+    "mid360_drive_7pairs": {
+      "10hz": {"baseline_p90_cm": 8.11, "optimized_p90_cm": 5.51, "optimized_max_cm": 5.85, "baseline_rss_mib": 562.5, "optimized_rss_mib": 496.8},
+      "5hz": {"baseline_p90_cm": 22.57, "optimized_p90_cm": 5.18, "optimized_max_cm": 5.44, "baseline_wall_s": 55.8, "optimized_wall_s": 55.3, "baseline_rss_mib": 509.6, "optimized_rss_mib": 456.6}
+    }
+  },
+  "lite3_real_outdoor": {
+    "building3_10hz": {"path_m": 137.0, "baseline_loops": "0/0", "optimized_loops": "2/2", "baseline_wall_s": 33.8, "optimized_wall_s": 23.6, "optimized_rss_mib": 202.8},
+    "building3_5hz": {"path_m": 136.2, "optimized_loops": "1/1", "optimized_wall_s": 17.3, "optimized_rss_mib": 173.1, "offline_loc_matches": "478/478"},
+    "building2_10hz": {"path_m": 221.8, "baseline_loops": "2/4", "optimized_loops": "2/2", "baseline_wall_s": 54.7, "optimized_wall_s": 49.6, "optimized_rss_mib": 240.7},
+    "building2_5hz": {"path_m": 219.7, "optimized_loops": "2/2", "optimized_wall_s": 38.0, "optimized_rss_mib": 224.7},
+    "grass2_10hz": {"path_m": 262.4, "baseline_loops": "2/2", "optimized_loops": "5/5", "baseline_wall_s": 44.4, "optimized_wall_s": 37.9, "optimized_rss_mib": 183.2},
+    "grass2_5hz": {"path_m": 260.7, "baseline_loops": "2/2", "optimized_loops": "3/3", "baseline_wall_s": 36.1, "optimized_wall_s": 32.4, "optimized_rss_mib": 172.8},
+    "building1_5hz_15min": {"path_m": 1234.3, "baseline_loops": "25/29", "optimized_loops": "83/87", "baseline_z_span_m": 94.21, "optimized_z_span_m": 61.02, "baseline_revisit_dz_p90_cm": 348.73, "optimized_revisit_dz_med_p90_cm": [12.22, 126.15], "baseline_rss_mib": 597.4, "optimized_rss_mib": 586.8, "offline_loc_matches": "4362/4362"},
+    "road1_5hz_24min": {"path_m": 1809.2, "baseline_loops": "27/30", "optimized_loops": "49/49", "baseline_revisit_dz_p90_cm": 30.57, "optimized_revisit_dz_med_p90_cm": [16.01, 25.62], "baseline_wall_s": 521.8, "optimized_wall_s": 259.7, "baseline_rss_mib": 645.6, "optimized_rss_mib": 603.5}
+  },
+  "production_localization_offline": {
+    "office_10hz": {"accepted": 225, "attempted": 225, "rate_pct": 100.0},
+    "libraryf_5hz": {"accepted": 5072, "attempted": 5072, "rate_pct": 100.0},
+    "building3_5hz": {"accepted": 478, "attempted": 478, "rate_pct": 100.0},
+    "building1_5hz": {"accepted": 4362, "attempted": 4362, "rate_pct": 100.0}
+  }
+}
